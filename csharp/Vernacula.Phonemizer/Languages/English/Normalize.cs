@@ -101,10 +101,17 @@ public static class Normalize
         // Case-exact, kept out of the fold by CASE_EXACT (#1503): see the TS table.
         ["Pa"] = new[] { "pascal", "pascals" }, ["hPa"] = new[] { "hectopascal", "hectopascals" }, ["kPa"] = new[] { "kilopascal", "kilopascals" },
         ["MPa"] = new[] { "megapascal", "megapascals" }, ["GPa"] = new[] { "gigapascal", "gigapascals" }, ["mPa"] = new[] { "millipascal", "millipascals" },
+        // Current and potential: see the TS table. `mA`/`mV` are case-exact; ⟨A⟩/⟨V⟩ are guarded by
+        // LetterUnitIsNotElectrical.
+        ["A"] = new[] { "amp", "amps" }, ["mA"] = new[] { "milli amp", "milli amps" },
+        ["\u00b5A"] = new[] { "microamp", "microamps" }, ["\u03bcA"] = new[] { "microamp", "microamps" },
+        ["mAh"] = new[] { "milliamp hour", "milliamp hours" },
+        ["V"] = new[] { "volt", "volts" }, ["mV"] = new[] { "millivolt", "millivolts" }, ["kV"] = new[] { "kilovolt", "kilovolts" },
+        ["\u00b5V"] = new[] { "microvolt", "microvolts" }, ["\u03bcV"] = new[] { "microvolt", "microvolts" },
     };
 
     /** Keys whose CASE is the identification, so a miscased spelling must not reach them through the fold (#1503). */
-    private static readonly string[] CASE_EXACT = { "Pa", "hPa", "kPa", "GPa" };
+    private static readonly string[] CASE_EXACT = { "Pa", "hPa", "kPa", "GPa", "mA", "mV" };
 
     /** The case-folded index for step 1 (see resolveUnitSymbol) — built once, beside the table it indexes. */
     /**
@@ -296,6 +303,31 @@ public static class Normalize
      */
     private static readonly HashSet<string> COMPOUND_MEASURE =
         new(new[] { "°", "′", "″" }, StringComparer.Ordinal);
+
+    /** Is this ⟨A⟩ or ⟨V⟩ after a number a LETTER rather than amps or volts? Mirror of the TS
+     *  `letterUnitIsNotElectrical`, which carries the corpus evidence. Declining keeps the old reading. */
+    private static bool LetterUnitIsNotElectrical(string unit, bool glued, string before, string after)
+    {
+        if (!IsLetterUnit(unit)) return false;
+        if (LABEL_BEFORE.IsMatch(before)) return true;
+        if (unit == "V") return false;
+        if (glued || SENTENCE_START_BEFORE.IsMatch(before) || TITLE_WORD_AFTER.IsMatch(after)) return true;
+        return GRADE_AFTER.IsMatch(after);
+    }
+    private static readonly JsRe LABEL_BEFORE = JsRegex.Compile(
+        "\\b(?:sections?|rooms?|apt|apartments?|units?|flats?|suites?|gates?|platforms?|terminals?|bays?|pads?|blocks?|buildings?|floors?|levels?|grades?|class(?:es)?|divisions?|groups?|types?|figs?|figures?|tables?|pages?|pp?|parts?|chapters?|steps?|items?|questions?|exhibits?|appendix|forms?|versions?|models?|phases?|tiers?|rows?|seats?|routes?|vol|volumes?|nos?|numbers?|sizes?)\\.?\\s+$",
+        "iu");
+    private static readonly JsRe SENTENCE_START_BEFORE = JsRegex.Compile("(?:^|[.!?:;•\\n])\\s*$", "u");
+    private static readonly JsRe GRADE_AFTER = JsRegex.Compile(
+        "^(?:[-'’]|\\s+(?:levels?|grades?|stars?|students?|cups?|papers?)\\b)", "iu");
+    private static bool IsLetterUnit(string unit) => unit == "A" || unit == "V";
+    private static readonly JsRe TITLE_WORD_AFTER = JsRegex.Compile("^\\s+\\p{Lu}\\p{Ll}", "u");
+    private static readonly JsRe UNIT_SPACE = JsRegex.Compile("^\\s$", "u");
+
+    /** A number, a degree written some way other than a glued `°`, then ⟨C⟩ or ⟨F⟩ — see the TS `DEGREE_SCALE`. */
+    private static readonly JsRe DEGREE_SCALE = JsRegex.Compile(
+        "(?<![\\d.,])(\\d[\\d,]*(?:\\.\\d+)?)\\s?(?:degrees?\\s+|deg\\.?\\s*|°\\s+|º\\s*)([CF])(?![\\p{L}\\p{M}\\d])",
+        "giu");
 
     /** The SLASHED unit keys only, for the bare-rate arm — a slash inside a token can never be a word,
      *  so these need no number in front of them. See the TS for the URL guard. */
@@ -1275,6 +1307,12 @@ public static class Normalize
         if (EveryQuoteIsAnInch(s))
             s = Rewrite(s, INCH_DECIMAL_ASCII, m => Counted(m.Groups[1].Value, "inch", "inches"));
 
+        // A temperature scale after a spelled or spaced degree, or after `º` (U+00BA). See DEGREE_SCALE.
+        s = Rewrite(s, DEGREE_SCALE, m =>
+            Counted(m.Groups[1].Value, "degree", "degrees") + " "
+            + (Js.ToLowerCase(m.Groups[2].Value) == "c" ? "Celsius" : "Fahrenheit"));
+
+        var beforeUnits = s;
         s = Rewrite(s, UNIT_RE, m =>
         {
             var num = m.Groups[1].Value;
@@ -1285,6 +1323,10 @@ public static class Normalize
             if (forms is null) return m.Value; // unresolvable → leave the text alone
             // An ASCII exponent on a one-letter unit that is not ⟨m⟩ is a code's digit, not an exponent.
             if (AsciiExponentIsCodeDigit(u, exp)) return m.Value;
+            var unitAt = m.Length - u.Length - (exp?.Length ?? 0);
+            var glued = !UNIT_SPACE.IsMatch(m.Value.Substring(unitAt - 1, 1));
+            if (LetterUnitIsNotElectrical(u, glued, beforeUnits[..m.Index], beforeUnits[(m.Index + m.Length)..]))
+                return m.Value;
             // ⚠ A coordinate's minutes, not a power — the unit still expands and the digit is handed
             // back, because declining outright would drop the ⟨°⟩ itself. See the predicate.
             var minutes = AsciiExponentIsCompoundPart(u, exp);
@@ -1325,8 +1367,9 @@ public static class Normalize
             // converter`, `R/W`, `O/S`. The real rates of this shape are enumerated unit keys the arm
             // above has already claimed. See the TypeScript.
             if (left.Length < 2 && right.Length < 2) return m.Value;
-            var num = NormalizeSymbols.ResolveUnitSymbol(UNITS, UNITS_FOLDED, left);
-            var den = NormalizeSymbols.ResolveUnitSymbol(UNITS, UNITS_FOLDED, right);
+            // ⟨A⟩/⟨V⟩ are number-gated units, not slash sides: `Mixed A/ATeam` read "amps per ATeam".
+            var num = IsLetterUnit(left) ? null : NormalizeSymbols.ResolveUnitSymbol(UNITS, UNITS_FOLDED, left);
+            var den = IsLetterUnit(right) ? null : NormalizeSymbols.ResolveUnitSymbol(UNITS, UNITS_FOLDED, right);
             var hasPeriod = TIME_PERIOD.TryGetValue(right.ToLowerInvariant(), out var period);
             var rate = hasPeriod || num is not null || den is not null
                 || UNIT_WORDS.Contains(left.ToLowerInvariant()) || UNIT_WORDS.Contains(right.ToLowerInvariant());

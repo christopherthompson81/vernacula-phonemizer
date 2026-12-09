@@ -90,8 +90,8 @@ fn roman_cardinal_ctx() -> &'static JsRegex {
 }
 
 // ── Units and symbols ───────────────────────────────────────────────────────────────────────────────
-/// `UNITS`, in declaration order (78 keys; none integer-like, so JS key order is this order).
-const UNITS_SRC: [(&str, &str, &str); 84] = [
+/// `UNITS`, in declaration order (94 keys; none integer-like, so JS key order is this order).
+const UNITS_SRC: [(&str, &str, &str); 94] = [
     ("km", "kilometer", "kilometers"),
     ("cm", "centimeter", "centimeters"),
     ("mm", "millimeter", "millimeters"),
@@ -193,9 +193,21 @@ const UNITS_SRC: [(&str, &str, &str); 84] = [
     ("MPa", "megapascal", "megapascals"),
     ("GPa", "gigapascal", "gigapascals"),
     ("mPa", "millipascal", "millipascals"),
+    // Current and potential: see the TS table. `mA`/`mV` are case-exact; ⟨A⟩/⟨V⟩ are guarded by
+    // `letter_unit_is_not_electrical`.
+    ("A", "amp", "amps"),
+    ("mA", "milli amp", "milli amps"),
+    ("\u{b5}A", "microamp", "microamps"),
+    ("\u{3bc}A", "microamp", "microamps"),
+    ("mAh", "milliamp hour", "milliamp hours"),
+    ("V", "volt", "volts"),
+    ("mV", "millivolt", "millivolts"),
+    ("kV", "kilovolt", "kilovolts"),
+    ("\u{b5}V", "microvolt", "microvolts"),
+    ("\u{3bc}V", "microvolt", "microvolts"),
 ];
 /// Keys whose CASE is the identification, so a miscased spelling must not reach them through the fold (#1503).
-const CASE_EXACT: [&str; 4] = ["Pa", "hPa", "kPa", "GPa"];
+const CASE_EXACT: [&str; 6] = ["Pa", "hPa", "kPa", "GPa", "mA", "mV"];
 
 type Forms = (JsString, JsString);
 static UNITS: LazyLock<IndexMap<JsString, Forms>> = LazyLock::new(|| {
@@ -354,6 +366,55 @@ fn ascii_exponent_is_compound_part(unit: &JsString, exponent: Option<&JsString>)
 }
 
 const COMPOUND_MEASURE: [&str; 3] = ["\u{b0}", "\u{2032}", "\u{2033}"];
+
+fn is_letter_unit(unit: &JsString) -> bool {
+    *unit == "A" || *unit == "V"
+}
+
+/// Is this ⟨A⟩ or ⟨V⟩ after a number a LETTER rather than amps or volts? Mirror of the TS
+/// `letterUnitIsNotElectrical`, which carries the corpus evidence. Declining keeps the old reading.
+fn letter_unit_is_not_electrical(
+    unit: &JsString,
+    glued: bool,
+    before: &JsString,
+    after: &JsString,
+) -> bool {
+    if !is_letter_unit(unit) {
+        return false;
+    }
+    let a = *unit == "A";
+    if js_re!(
+        r"\b(?:sections?|rooms?|apt|apartments?|units?|flats?|suites?|gates?|platforms?|terminals?|bays?|pads?|blocks?|buildings?|floors?|levels?|grades?|class(?:es)?|divisions?|groups?|types?|figs?|figures?|tables?|pages?|pp?|parts?|chapters?|steps?|items?|questions?|exhibits?|appendix|forms?|versions?|models?|phases?|tiers?|rows?|seats?|routes?|vol|volumes?|nos?|numbers?|sizes?)\.?\s+$",
+        "iu"
+    )
+    .test(before)
+    {
+        return true;
+    }
+    if !a {
+        return false;
+    }
+    if glued
+        || js_re!(r"(?:^|[.!?:;•\n])\s*$", "u").test(before)
+        || js_re!(r"^\s+\p{Lu}\p{Ll}", "u").test(after)
+    {
+        return true;
+    }
+    js_re!(
+        r"^(?:[-'’]|\s+(?:levels?|grades?|stars?|students?|cups?|papers?)\b)",
+        "iu"
+    )
+    .test(after)
+}
+
+/// A number, a degree written some way other than a glued `°`, then ⟨C⟩ or ⟨F⟩ — see the TS `DEGREE_SCALE`.
+static DEGREE_SCALE: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        r"(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s?(?:degrees?\s+|deg\.?\s*|°\s+|º\s*)([CF])(?![\p{L}\p{M}\d])",
+        "giu",
+    )
+    .unwrap()
+});
 
 const RELATIONAL: [(&str, &str); 5] = [
     ("\u{2265}", "greater than or equal to"),
@@ -1734,6 +1795,16 @@ pub fn normalize_english(input: &JsString) -> JsString {
         });
     }
 
+    // 5c3) A temperature scale after a spelled or spaced degree, or after `º` (U+00BA).
+    s = rewrite_with(&s, &DEGREE_SCALE, |m, w| {
+        let scale = if g(m, 2, w).to_lower_case() == "c" {
+            "Celsius"
+        } else {
+            "Fahrenheit"
+        };
+        jcat!(counted(&g(m, 1, w), "degree", "degrees"), " ", scale)
+    });
+
     // 6) Units: number + known abbreviation, with count agreement.
     s = rewrite_with(&s, &UNIT_RE, |m, w| {
         let (num, mag, u, exp) = (g(m, 1, w), m.group(2, w), g(m, 3, w), m.group(4, w));
@@ -1742,6 +1813,15 @@ pub fn normalize_english(input: &JsString) -> JsString {
         };
         if ascii_exponent_is_code_digit(&u, exp.as_ref()) {
             return m.value(w);
+        }
+        let m0 = m.value(w);
+        let unit_at =
+            m0.len() as isize - u.len() as isize - exp.as_ref().map_or(0, |e| e.len() as isize);
+        let glued = !js_re!(r"^\s$", "u").test(&m0.slice(unit_at - 1, Some(unit_at)));
+        let before = w.slice(0, Some(m.index() as isize));
+        let after = w.slice(m.end() as isize, None);
+        if letter_unit_is_not_electrical(&u, glued, &before, &after) {
+            return m0;
         }
         let minutes = ascii_exponent_is_compound_part(&u, exp.as_ref());
         let measure = match &exp {
@@ -1803,8 +1883,17 @@ pub fn normalize_english(input: &JsString) -> JsString {
             if left.len() < 2 && right.len() < 2 {
                 return m0;
             }
-            let num = unit_forms(&left);
-            let den = unit_forms(&right);
+            // ⟨A⟩/⟨V⟩ are number-gated units, not slash sides: `Mixed A/ATeam` read "amps per ATeam".
+            let num = if is_letter_unit(&left) {
+                None
+            } else {
+                unit_forms(&left)
+            };
+            let den = if is_letter_unit(&right) {
+                None
+            } else {
+                unit_forms(&right)
+            };
             let period = time_period(&right.to_lower_case());
             let rate = period.is_some()
                 || num.is_some()
@@ -2063,6 +2152,71 @@ pub fn normalize_english_initialisms(
 mod tests {
     use super::*;
 
+    /// test/english-electrical-units.test.ts: electrical units and spelled/spaced temperature scales after a
+    /// number read as their words; the near-misses are left as written. Relational; no IPA is typed.
+    #[test]
+    fn electrical_units_and_temperature_scales() {
+        for lang in ["en", "en-GB"] {
+            for (unit, word) in [
+                (
+                    "it was 25 degrees C today",
+                    "it was 25 degrees Celsius today",
+                ),
+                ("it was 1 degree F", "it was 1 degree Fahrenheit"),
+                ("set it to 30 degrees c", "set it to 30 degrees Celsius"),
+                ("at 25\u{b0} C", "at 25 degrees Celsius"),
+                ("at 25\u{ba}C", "at 25 degrees Celsius"),
+                ("at 25 deg F", "at 25 degrees Fahrenheit"),
+                ("it draws 500 mA.", "it draws 500 milli amps."),
+                ("1 mA", "1 milli amp"),
+                ("a 20 A fuse", "a 20 amps fuse"),
+                ("about 1 A", "about 1 amp"),
+                ("a 20 A DC supply", "a 20 amps DC supply"),
+                ("a 12 V battery", "a 12 volts battery"),
+                ("a 12V supply", "a 12 volts supply"),
+                ("about 3.3 V", "about 3.3 volts"),
+                ("the signal is 50 mV", "the signal is 50 millivolts"),
+                ("a 2.5 kV line", "a 2.5 kilovolts line"),
+                ("draws 100 \u{b5}A", "draws 100 microamps"),
+                ("draws 100 \u{3bc}A", "draws 100 microamps"),
+                ("about 5 \u{3bc}V", "about 5 microvolts"),
+                ("a 5000mAh battery", "a 5000 milliamp hours battery"),
+            ] {
+                assert_eq!(
+                    crate::phonemize(unit, lang).unwrap(),
+                    crate::phonemize(word, lang).unwrap(),
+                    "{lang}: {unit}"
+                );
+            }
+        }
+        for kept in [
+            "1 A select query",
+            "section 32A",
+            "room 4 A",
+            "she has 3 A levels",
+            "3 A-levels",
+            "3 A's",
+            "a 34 A cup",
+            "rated 10A",
+            "15071 A Coru\u{f1}a",
+            "Mixed A/ATeam 2",
+            "20 a day",
+            "5 v 3",
+            "5 MA",
+            "at 5 MV",
+            "90 degrees Celsius",
+            "90 degrees, C is",
+        ] {
+            assert_eq!(normalize_english(&js(kept)).to_string_lossy(), kept);
+        }
+        for dotted in ["9 A.M.", "400 A.D.", "90 degrees C.E."] {
+            let out = normalize_english(&js(dotted)).to_string_lossy();
+            for w in ["amp", "volt", "Celsius", "Fahrenheit"] {
+                assert!(!out.contains(w), "{dotted} -> {out}");
+            }
+        }
+    }
+
     /// test/english-1503-pascals.test.ts: an SI pressure unit after a number reads as its word, and the
     /// case-folded near-misses are left as written. Relational; no IPA is typed.
     #[test]
@@ -2118,13 +2272,15 @@ mod tests {
             &*ADDRESS_ZIP,
             &*CALENDAR_RANGE,
             &*LEADING_DECIMAL_POINT,
+            &*DEGREE_SCALE,
         ] {
             re.test(&js(""));
         }
-        assert_eq!(UNITS.len(), 84);
-        // 70 folded keys, minus the 6 whose declared spellings disagree (mω, µs, μs, µm, μm, mpa), minus the 4
-        // CASE_EXACT pascals (pa, hpa, kpa, gpa; #1503).
-        assert_eq!(UNITS_FOLDED.len(), 60);
+        assert_eq!(UNITS.len(), 94);
+        // 80 folded keys (one-letter `a`/`v` hold slots too, though a one-letter symbol never consults the fold),
+        // minus the 6 whose declared spellings disagree (mω, µs, μs, µm, μm, mpa), minus the 6 CASE_EXACT keys
+        // (pa, hpa, kpa, gpa; #1503 — and ma, mv).
+        assert_eq!(UNITS_FOLDED.len(), 68);
     }
 
     #[test]
