@@ -803,6 +803,30 @@ mod tests {
     use super::*;
     use crate::languages::english::english_g2p::DecomposeSource;
 
+    /// test/english-polysyllabic-function-words.test.ts: a polysyllabic function word keeps its primary
+    /// mid-clause (de-accenting left `before` as bᵻfɔːɹ, heard "befur"); a monosyllable still loses it.
+    /// Relational; no IPA is typed.
+    #[test]
+    fn polysyllabic_function_words_keep_their_stress() {
+        let poly = [
+            "about", "above", "across", "among", "amongst", "before", "behind", "below", "beneath",
+            "beside", "between", "beyond", "over", "under", "upon", "whenever", "within",
+            "without",
+        ];
+        for lang in ["en", "en-GB", "en-IN"] {
+            for w in poly {
+                let out =
+                    crate::phonemize(&format!("the voltage {w} each calculation"), lang).unwrap();
+                let words: Vec<&str> = out.split(' ').collect();
+                assert_eq!(words[2], crate::phonemize(w, lang).unwrap(), "{lang}: {w}");
+            }
+        }
+        for w in ["for", "from", "in", "with"] {
+            let out = crate::phonemize(&format!("the voltage {w} each calculation"), "en").unwrap();
+            assert!(!out.split(' ').nth(2).unwrap().contains('ˈ'), "{w}: {out}");
+        }
+    }
+
     /// test/english-1504-able.test.ts: an -able/-ible word reads from its DICTIONARY STEM, preferring the stem
     /// without ⟨e⟩, and the best path agrees with the sync path. Built from the dictionary's own rows; no IPA.
     #[test]
