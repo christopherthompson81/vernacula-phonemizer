@@ -11269,7 +11269,7 @@ bicknell	B IH1 K N AH0 L
 bickner	B IH1 K N ER0
 bicksler	B IH1 K S L ER0
 bickwit	B IH1 K W IH0 T
-bicoastal	B IH0 K OW1 S T AH0 L
+bicoastal	B AY2 K OW1 S T AH0 L
 bicolor	B AY1 K AH2 L ER0
 biconcave	B AY0 K AA1 N K EY0 V
 biconvex	B AY0 K AA1 N V EH0 K S
@@ -11306,7 +11306,8 @@ bidgood	B IH1 D G UH2 D
 bidi	B IY1 D IY0
 biding	B AY1 D IH0 NG
 bidinger	B AY1 D IH0 NG ER0
-bidirectional	B IH1 D ER0 EH1 K SH AH0 N AH0 L
+bidirectional	B AY2 D ER0 EH1 K SH AH0 N AH0 L
+bidirectionality	B AY2 D ER0 EH2 K SH AH0 N AE1 L IH0 T IY0
 bidlack	B IH1 D L AE2 K
 bidlo	B IH1 D L OW0
 bids	B IH1 D Z
@@ -11389,9 +11390,9 @@ bifocal	B AY1 F OW0 K AH0 L
 bifocals	B AY1 F OW0 K AH0 L Z
 bifulco	B IH0 F UW1 L K OW0
 bifunctional	B AY0 F AH1 NG K SH AH0 N AH0 L
-bifurcate	B IH1 F ER0 K EY2 T
-bifurcated	B IH1 F ER0 K EY2 T IH0 D
-bifurcation	B IH2 F ER0 K EY1 SH AH0 N
+bifurcate	B AY1 F ER0 K EY2 T
+bifurcated	B AY1 F ER0 K EY2 T IH0 D
+bifurcation	B AY2 F ER0 K EY1 SH AH0 N
 big	B IH1 G
 biga	B IY1 G AH0
 bigamist	B IH1 G AH0 M IH0 S T
@@ -11760,8 +11761,8 @@ bipartisanship	B AY0 P AA1 R T AH0 Z AH0 N SH IH2 P
 bipartite	B AY0 P AA1 R T AY0 T
 biped	B AY1 P EH0 D
 bipedal	B AY1 P EH2 D AH0 L
-biphenyl	B IH1 F AH0 N AH0 L
-biphenyls	B IH1 F AH0 N AH0 L Z
+biphenyl	B AY2 F EH1 N AH0 L
+biphenyls	B AY2 F EH1 N AH0 L Z
 bipinnate	B AY0 P IH1 N EY0 T
 biplane	B AY1 P L EY2 N
 bipod	B AY1 P AA0 D
