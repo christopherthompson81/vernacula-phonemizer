@@ -242,6 +242,15 @@ const KNOWN_GAPS = new Map<string, string>([
     // ˌoʊvɚˈraɪd — and the dict carries one row, so `overriding` decodes through the noun's placement.
     ["handcrafted", "morph (source M): `handcraft` + `ed`; the stem is a correctly fore-stressed noun"],
     ["overriding", "morph (source M): decodes through `override`, which the dict carries as the noun"],
+    // ⚠ THE MODEL HAS NO RELIABLE `bi-` = /baɪ/ RULE, AND THIS IS THE ONE ROW WHERE THAT SHOWS AS RECALL.
+    // Held out, five of the eight `bi-` rows decode B IH (bidirectional, bidirectionality, bicoastal,
+    // bifurcation, biphenyl); `bifurcated`/`biphenyls` are rescued by the morph path from their corrected
+    // stems and `bifurcate` happens to get AY. `bidirectional` is the only one that lands EXACTLY on its
+    // upstream row (memorised), so it is the only one this gate can see. NOT claimed to close on a
+    // retrain: spelling-initial ⟨bi⟩ + consonant is /bɪ/ far more often (bid, bill, bitter), so there is
+    // no majority for the model to learn the prefix from. The exposure is unlisted relatives, which is
+    // why the family's rows — `bidirectionality` included — are listed rather than left to the n-gram.
+    ["bidirectional", "n-gram (source N): recalls the memorised upstream B IH1; no bi- prefix majority to learn"],
 ]);
 
 /**

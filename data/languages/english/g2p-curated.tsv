@@ -3250,3 +3250,21 @@ profilometers		P R OW2 F AH0 L AA1 M AH0 T ER0 Z	not in CMUdict; inflection of t
 # READING, and there is none here.
 unmachinable		AH2 N M AH0 SH IY1 N AH0 B AH0 L	un- + machinable (dict); the tagger re-derived `ch` as /t͡ʃ/ (#1461)
 unmachined		AH2 N M AH0 SH IY1 N D	un- + machined (dict); same class, same derivation (#1461)
+# THE LATINATE `bi-` PREFIX IS /baɪ/ ("two"), and CMUdict gives five words the KIT vowel instead — `bidirectional`
+# read bˌɪd̬ɚˈɛkʃə̆nɫ̩, "bid-directional", while bilingual/biweekly/bilateral already read baᶦ. Found by sweeping
+# every dict row spelled bi- with an upstream B IH against misaki's us_gold.json: these five are bI- there.
+# `biphenyl` also moves its primary to the second syllable (gold bˌIfˈɛnᵊl; upstream stressed `bi-`). Phone counts
+# are unchanged, so the en-syllabic / en-nasal-seam offsets still point where they did.
+# The inflected rows `bifurcated` and `biphenyls` carry the same upstream error and are derived from their corrected
+# stems (gold has neither). `bidirectionality` is not upstream at all: OOV it read bˌɪd̬ɚ…, so it is added, built
+# from `bidirectional` on the `functionality` pattern (stem primary → secondary, AE1 on -al-).
+# ⚠ `bituminous` IS DELIBERATELY ABSENT, though gold has bItˈumənəs: dictionaries give the reduced first vowel
+# as the first pronunciation, so it is speaker variation, not an error — left on the upstream reading.
+bidirectional	B IH1 D ER0 EH1 K SH AH0 N AH0 L	B AY2 D ER0 EH1 K SH AH0 N AH0 L	bi- prefix is /baɪ/; misaki us_gold bI-
+bicoastal	B IH0 K OW1 S T AH0 L	B AY2 K OW1 S T AH0 L	bi- prefix is /baɪ/; misaki us_gold bI-
+bifurcate	B IH1 F ER0 K EY2 T	B AY1 F ER0 K EY2 T	bi- prefix is /baɪ/; misaki us_gold bI-
+bifurcation	B IH2 F ER0 K EY1 SH AH0 N	B AY2 F ER0 K EY1 SH AH0 N	bi- prefix is /baɪ/; misaki us_gold bI-
+biphenyl	B IH1 F AH0 N AH0 L	B AY2 F EH1 N AH0 L	bi- prefix is /baɪ/; misaki us_gold bI-
+bifurcated	B IH1 F ER0 K EY2 T IH0 D	B AY1 F ER0 K EY2 T IH0 D	bi- prefix is /baɪ/; derived from bifurcate
+biphenyls	B IH1 F AH0 N AH0 L Z	B AY2 F EH1 N AH0 L Z	bi- prefix is /baɪ/; derived from biphenyl
+bidirectionality		B AY2 D ER0 EH2 K SH AH0 N AE1 L IH0 T IY0	not upstream; bidirectional + -ality on the functionality pattern

@@ -803,6 +803,34 @@ mod tests {
     use super::*;
     use crate::languages::english::english_g2p::DecomposeSource;
 
+    /// test/english-bi-prefix.test.ts: the `bi-` prefix reads /baɪ/, as `buy` does; `bituminous` keeps its
+    /// deliberate reduced vowel. Relational; no IPA is typed.
+    #[test]
+    fn bi_prefix_reads_like_buy() {
+        let bare = |s: String| s.replace(['ˈ', 'ˌ'], "");
+        for lang in ["en", "en-GB", "en-IN"] {
+            let buy = bare(crate::phonemize("buy", lang).unwrap());
+            for w in [
+                "bidirectional",
+                "bidirectionally",
+                "bidirectionality",
+                "bicoastal",
+                "bifurcate",
+                "bifurcated",
+                "bifurcation",
+                "biphenyl",
+                "biphenyls",
+            ] {
+                let out = bare(crate::phonemize(w, lang).unwrap());
+                assert!(out.starts_with(&buy), "{lang}: {w} -> {out}");
+            }
+            assert!(
+                !bare(crate::phonemize("bituminous", lang).unwrap()).starts_with(&buy),
+                "{lang}: bituminous"
+            );
+        }
+    }
+
     /// test/english-polysyllabic-function-words.test.ts: a polysyllabic function word keeps its primary
     /// mid-clause (de-accenting left `before` as bᵻfɔːɹ, heard "befur"); a monosyllable still loses it.
     /// Relational; no IPA is typed.
