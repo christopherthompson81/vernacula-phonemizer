@@ -174,10 +174,23 @@ const UNITS: Record<string, [string, string]> = {
     // A BARE `GPa` (no number) stays unclaimed: no English corpus here has one, nor a `GPA` after a number.
     Pa: ["pascal", "pascals"], hPa: ["hectopascal", "hectopascals"], kPa: ["kilopascal", "kilopascals"],
     MPa: ["megapascal", "megapascals"], GPa: ["gigapascal", "gigapascals"], mPa: ["millipascal", "millipascals"],
+    // ⚠ CURRENT AND POTENTIAL. Before these every one reached the g2p raw and read as a WORD or a letter:
+    // `500 mA` *mˈɑː*, `50 mV` *mˈʌv*, `12 V` "vee", `2.5 kV` "kay vee", `100 µA` *ə*. ⟨A⟩ and ⟨V⟩ are
+    // capital for the reason ⟨W⟩ is, and a lowercase ⟨a⟩/⟨v⟩ never resolves (#763), so `20 a day` and
+    // `5 v 3` are untouched. ⟨A⟩ is still the article and a grade — see `letterUnitIsNotElectrical`.
+    // ⚠ `mA` AND `mV` ARE CASE-EXACT (CASE_EXACT below): `MA` after a number is a degree or a state and
+    // `MV` a ship prefix far more often than a megavolt.
+    // ⚠ "amp", NOT "ampere": what is said aloud. And ⟨mA⟩ is TWO WORDS for the ohm rows' reason: the glued
+    // plural `milliamps` reads *mˈɪɫjəmps* ("mill-yumps"), while `milli amps` and `microamps` read whole.
+    A: ["amp", "amps"], mA: ["milli amp", "milli amps"],
+    "µA": ["microamp", "microamps"], "μA": ["microamp", "microamps"],
+    mAh: ["milliamp hour", "milliamp hours"],
+    V: ["volt", "volts"], mV: ["millivolt", "millivolts"], kV: ["kilovolt", "kilovolts"],
+    "µV": ["microvolt", "microvolts"], "μV": ["microvolt", "microvolts"],
 };
 /** Keys whose CASE is the identification, so a miscased spelling must not reach them through the fold (#1503).
  *  `foldedIndex` already drops a slot whose declared keys disagree (mPa/MPa); these have no such twin. */
-const CASE_EXACT: readonly string[] = ["Pa", "hPa", "kPa", "GPa"];
+const CASE_EXACT: readonly string[] = ["Pa", "hPa", "kPa", "GPa", "mA", "mV"];
 /** The case-folded index for step 1 (see resolveUnitSymbol) — built once, beside the table it indexes.
  *  ⚠ core `foldedIndex` leaves out the slots whose declared keys disagree (µm/µM, µs/µS, mΩ/MΩ): see there. */
 const UNITS_FOLDED: Record<string, [string, string]> = foldedIndex(UNITS);
@@ -416,6 +429,43 @@ function asciiExponentIsCompoundPart(unit: string, exponent: string | undefined)
  * the spaced form `6′ 2″` was always fine, which is exactly why the first tests missed it.
  */
 const COMPOUND_MEASURE: ReadonlySet<string> = new Set(["°", "′", "″"]);
+
+/**
+ * Is this ⟨A⟩ or ⟨V⟩ after a number a LETTER rather than amps or volts? Declining leaves the text as it
+ * was, so every arm here can only keep a reading the engine already gave.
+ *
+ * ⚠ THE CORPORA SAY ⟨A⟩ IS MOSTLY NOT A UNIT. Every number + ⟨A⟩ in them is an era (`400 A.D.`), a clock
+ * (`9 A.M.`), a list item opening with the article (`1 A select query`), or a code glued to its number
+ * (`section 32A`, `Launch Pad 39A`, `District 8-4A`). So for ⟨A⟩:
+ *   · GLUED is declined outright — `2A` is far likelier a label than a current;
+ *   · a SENTENCE-INITIAL number is declined, because the capital is then the article;
+ *   · a grade is declined — `3 A levels`, `3 A-levels`, `3 A's`, `a 34 A cup`;
+ *   · a Title-case word after it is declined — the capital is an article or part of a name (`15071 A
+ *     Coruña`, a postal code then a Galician place name). An all-caps word (`20 A DC`) still reads.
+ * ⟨V⟩ is not an article and glued `12V` is ordinary, so it keeps only the LABEL NOUN arm (`room 4 A`,
+ * `type 2 V`). The era and the clock need no arm: the dotted-initialism pass runs first and has already
+ * made `A.D.`/`A.M.` something this rule cannot match.
+ */
+const LETTER_UNITS: ReadonlySet<string> = new Set(["A", "V"]);
+function letterUnitIsNotElectrical(unit: string, glued: boolean, before: string, after: string): boolean {
+    if (!LETTER_UNITS.has(unit)) return false;
+    if (/\b(?:sections?|rooms?|apt|apartments?|units?|flats?|suites?|gates?|platforms?|terminals?|bays?|pads?|blocks?|buildings?|floors?|levels?|grades?|class(?:es)?|divisions?|groups?|types?|figs?|figures?|tables?|pages?|pp?|parts?|chapters?|steps?|items?|questions?|exhibits?|appendix|forms?|versions?|models?|phases?|tiers?|rows?|seats?|routes?|vol|volumes?|nos?|numbers?|sizes?)\.?\s+$/iu.test(before))
+        return true;
+    if (unit === "V") return false;
+    if (glued) return true;
+    if (/(?:^|[.!?:;•\n])\s*$/u.test(before)) return true;
+    if (/^\s+\p{Lu}\p{Ll}/u.test(after)) return true;
+    return /^(?:[-'’]|\s+(?:levels?|grades?|stars?|students?|cups?|papers?)\b)/iu.test(after);
+}
+
+/**
+ * A NUMBER, A DEGREE WRITTEN SOME WAY OTHER THAN A GLUED `°`, THEN ⟨C⟩ OR ⟨F⟩ — see step 5c3.
+ * ⚠ THE GLUED `°C` IS LEFT TO THE UNIT TABLE, so this adds shapes and changes none that already read.
+ * ⚠ THE SCALE LETTER MUST STAND ALONE — no letter or digit after it — so `90 degrees Celsius` is not
+ * claimed; a dotted `C.E.` is already `CE` by the time this runs. ⟨K⟩ is left out — `300 K` is a thousand as
+ * often as a kelvin, and "degrees K" is not how a kelvin is written.
+ */
+const DEGREE_SCALE = /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s?(?:degrees?\s+|deg\.?\s*|°\s+|º\s*)([CF])(?![\p{L}\p{M}\d])/giu;
 
 /** The Unicode relational operators, none of which were read at all. Ordered longest-first is not needed
  *  — no sign is a prefix of another — but the ASCII `<`/`>` are deliberately NOT here: they are handled
@@ -1524,9 +1574,17 @@ export function normalizeEnglish(input: string): string {
     //      claimed alone with the feet stranded.
     if (everyQuoteIsAnInch(s)) s = rewrite(s, INCH_DECIMAL_ASCII, (_m: string, n: string) => counted(n, "inch", "inches"));
 
+    // 5c3) A TEMPERATURE SCALE AFTER A SPELLED OR SPACED DEGREE — `25 degrees C`, `25° C`, `25 deg F`, and
+    //      `25ºC` written with the ORDINAL INDICATOR (U+00BA) where the degree sign belongs. The glued `25°C`
+    //      is a unit key and step 6 has it; these shapes are not, so the scale letter reached the g2p alone:
+    //      "degrees SEE", "deg EFF", and `ºc` leaked raw. See DEGREE_SCALE.
+    s = rewrite(s, DEGREE_SCALE, (_m: string, num: string, scale: string) =>
+        `${counted(num, "degree", "degrees")} ${scale.toLowerCase() === "c" ? "Celsius" : "Fahrenheit"}`);
+
     // 6) UNITS: number + known abbreviation. Count agreement from the number.
     s = rewrite(s, UNIT_RE,
-        (_m: string, num: string, mag: string | undefined, u: string, exp: string | undefined) => {
+        (_m: string, num: string, mag: string | undefined, u: string, exp: string | undefined,
+         at: number, whole: string) => {
             // ⚠ SAME TWO STEPS, SAME HELPER as the shared symbol layer — English keeps its own UNITS table
             // (this normalizer predates that layer), and it carried the same `UNITS[u.toLowerCase()]!`
             // that #763 fixed there: an uppercase key was unreachable and the assertion made the miss a
@@ -1535,6 +1593,8 @@ export function normalizeEnglish(input: string): string {
             if (forms === undefined) return _m; // unresolvable → leave the text alone
             // An ASCII exponent on a one-letter unit that is not ⟨m⟩ is a code's digit, not an exponent.
             if (asciiExponentIsCodeDigit(u, exp)) return _m;
+            const glued = !/\s/u.test(_m.charAt(_m.length - u.length - (exp?.length ?? 0) - 1));
+            if (letterUnitIsNotElectrical(u, glued, whole.slice(0, at), whole.slice(at + _m.length))) return _m;
             const [sg, pl] = forms;
             // English puts the measure word BEFORE the unit — "square kilometers" — and the COUNT still
             // governs the noun: "one cubic meter", not "one cubic meters".
@@ -1610,8 +1670,9 @@ export function normalizeEnglish(input: string): string {
             if (left.length < 2 && right.length < 2) return m0;
             // A side that resolves against the unit table is spoken as its unit: the numerator PLURAL
             // ("kilograms per metre"), the denominator SINGULAR, which is how a rate is said.
-            const num = resolveUnitSymbol(UNITS, UNITS_FOLDED, left);
-            const den = resolveUnitSymbol(UNITS, UNITS_FOLDED, right);
+            // ⚠ ⟨A⟩ AND ⟨V⟩ ARE NUMBER-GATED UNITS, NOT SLASH SIDES: `Mixed A/ATeam` read "amps per ATeam".
+            const num = LETTER_UNITS.has(left) ? undefined : resolveUnitSymbol(UNITS, UNITS_FOLDED, left);
+            const den = LETTER_UNITS.has(right) ? undefined : resolveUnitSymbol(UNITS, UNITS_FOLDED, right);
             // ⚠ OWN KEYS ONLY (core/own.ts): `litres/constructor` read *litres per function Object() …*.
             const period = own(TIME_PERIOD, right.toLowerCase());
             const rate = period !== undefined || num !== undefined || den !== undefined
