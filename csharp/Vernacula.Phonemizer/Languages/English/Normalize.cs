@@ -927,6 +927,10 @@ public static class Normalize
     private static readonly JsRe SCI_EXPONENT = JsRegex.Compile(
         "(?<=[×x·]\\s?)(10)\\s?(\\u207b?[\\u2070\\u00b9\\u00b2\\u00b3\\u2074-\\u2079]+|-\\d+)", "gu");
     private static readonly JsRe NEGATIVE = JsRegex.Compile("(^|[\\s(])[-−–](\\d)", "gu");
+    // The ASCII spellings of `±` fold to the sign before the negatives rule; see normalize.ts step 0e9.
+    // `+/-` is claimed wherever it stands; the glued `+-` only before a number (it is also a table border).
+    private static readonly JsRe PLUS_MINUS_SLASH = JsRegex.Compile("(?<!\\+)\\+[ \\t]?\\/[ \\t]?[-−–](?![-−–])", "gu");
+    private static readonly JsRe PLUS_MINUS_GLUED = JsRegex.Compile("(?<![+\\-−–])\\+[-−](?![-−+])(?=[ \\t]?\\.?\\d)", "gu");
     private static readonly JsRe PLUS_MINUS = JsRegex.Compile("(^|[\\s(])±\\s?(\\d)", "gu");
     /** `HH:MM` and `HH:MM:SS` — the two clock shapes a timezone offset can hang off. */
     private const string TZ_CLOCK = "\\d{1,2}:[0-5]\\d";
@@ -1190,6 +1194,8 @@ public static class Normalize
         s = Rewrite(s, TZ_COLON, OffsetWords);
         s = Rewrite(s, TZ_ZULU, " UTC");
 
+        s = Rewrite(s, PLUS_MINUS_SLASH, "±");
+        s = Rewrite(s, PLUS_MINUS_GLUED, "±");
         s = Rewrite(s, NEGATIVE, "$1negative $2");
         s = Rewrite(s, PLUS_MINUS, "$1plus or minus $2");
 

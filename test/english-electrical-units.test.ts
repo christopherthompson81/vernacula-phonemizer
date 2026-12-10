@@ -60,3 +60,23 @@ describe("en: electrical units and temperature scales", () => {
         test(`not a unit: ${dotted}`, () =>
             expect(normalizeEnglish(dotted)).not.toMatch(/amp|volt|Celsius|Fahrenheit/));
 });
+
+// `+/-` and `+-` are the keyboard spellings of `±`, and in a datasheet the commoner ones: "+/-3 V" passed
+// through untouched while "±3 V" read. The glued `+-` is number-gated because it is also a table border.
+describe("ASCII plus-or-minus", () => {
+    for (const [ascii, read] of [
+        ["+/-3 V", "plus or minus 3 volts"],
+        ["+/- 3 V", "plus or minus 3 volts"],
+        ["+ / - 3 V", "plus or minus 3 volts"],
+        ["+-3V", "plus or minus 3 volts"],
+        ["5 +/- 0.2 mm", "5 plus or minus 0.2 millimeters"],
+        ["5+/-0.2", "5 plus or minus 0.2"],
+        ["5 +- 0.2", "5 plus or minus 0.2"],
+        ["(+/-5%)", "(plus or minus 5 percent)"],
+        ["accurate to +/- one degree", "accurate to plus or minus one degree"],
+        ["the +/- buttons", "the plus or minus buttons"],
+    ] as const)
+        test(`${ascii} reads as ${read}`, () => expect(normalizeEnglish(ascii)).toBe(read));
+    for (const kept of ["+--+--+", "x +-- y", "a +- b"])
+        test(`left as written: ${kept}`, () => expect(normalizeEnglish(kept)).toBe(kept));
+});
