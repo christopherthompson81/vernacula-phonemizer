@@ -1308,6 +1308,19 @@ export function normalizeEnglish(input: string): string {
     //      glued to the seconds.
     s = rewrite(s, new RegExp(`(?<=${CLOCK}(?::[0-5]\\d)?)Z\\b`, "gu"), " UTC");
 
+    // 0e9) THE ASCII SPELLINGS OF `±` FOLD TO THE SIGN, so the sign rule below and the relational pass
+    //      read them. `+/-` is how a keyboard writes `±`, and in datasheets and spec sheets it is the
+    //      COMMONER spelling: "+/-3 V" passed through untouched while "±3 V" read correctly, and the
+    //      tolerance (the half of the claim that matters) was lost.
+    //      ⚠ BEFORE THE NEGATIVES RULE, which would otherwise claim the dash of a spaced `+ / -3` as a sign
+    //      and read "plus slash negative three".
+    //      `+/-` has no other reading, so it is claimed wherever it stands ("the +/- buttons" is still
+    //      "plus or minus"); only a doubled sign (`++/--`) is refused.
+    //      ⚠ THE GLUED `+-` IS NUMBER-GATED, because it is also an ASCII table border (`+--+`): it is claimed
+    //      only when a number follows, and never inside a run of signs.
+    s = rewrite(s, /(?<!\+)\+[ \t]?\/[ \t]?[-−–](?![-−–])/gu, "±");
+    s = rewrite(s, /(?<![+\-−–])\+[-−](?![-−+])(?=[ \t]?\.?\d)/gu, "±");
+
     // 0f) NEGATIVES. A dropped minus sign INVERTS the meaning, which for a temperature is the worst class of
     //     silent error: "-5 degrees" read as "five degrees".
     //     ⚠ "NEGATIVE", NOT "MINUS", and the distinction is the point. `minus` is the ARITHMETIC OPERATOR —

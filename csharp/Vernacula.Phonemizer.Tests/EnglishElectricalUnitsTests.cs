@@ -57,4 +57,26 @@ public class EnglishElectricalUnitsTests
     [InlineData("90 degrees C.E.")]
     public void ADottedAbbreviationIsNotAUnit(string dotted) =>
         Assert.DoesNotMatch("amp|volt|Celsius|Fahrenheit", EnglishNormalize.NormalizeEnglish(dotted));
+
+    // `+/-` and `+-` are the keyboard spellings of `±`; see test/english-electrical-units.test.ts.
+    [Theory]
+    [InlineData("+/-3 V", "plus or minus 3 volts")]
+    [InlineData("+/- 3 V", "plus or minus 3 volts")]
+    [InlineData("+ / - 3 V", "plus or minus 3 volts")]
+    [InlineData("+-3V", "plus or minus 3 volts")]
+    [InlineData("5 +/- 0.2 mm", "5 plus or minus 0.2 millimeters")]
+    [InlineData("5+/-0.2", "5 plus or minus 0.2")]
+    [InlineData("5 +- 0.2", "5 plus or minus 0.2")]
+    [InlineData("(+/-5%)", "(plus or minus 5 percent)")]
+    [InlineData("accurate to +/- one degree", "accurate to plus or minus one degree")]
+    [InlineData("the +/- buttons", "the plus or minus buttons")]
+    public void AsciiPlusMinusReads(string ascii, string read) =>
+        Assert.Equal(read, EnglishNormalize.NormalizeEnglish(ascii));
+
+    [Theory]
+    [InlineData("+--+--+")]
+    [InlineData("x +-- y")]
+    [InlineData("a +- b")]
+    public void AGluedPlusDashWithoutANumberIsLeft(string kept) =>
+        Assert.Equal(kept, EnglishNormalize.NormalizeEnglish(kept));
 }

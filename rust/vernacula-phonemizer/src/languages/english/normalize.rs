@@ -1542,6 +1542,18 @@ pub fn normalize_english(input: &JsString) -> JsString {
     s = rewrite_with(&s, &OFFSET_COLON, offset_words);
     s = rewrite(&s, &OFFSET_ZULU, &js(" UTC"));
 
+    // 0e9) The ASCII spellings of `±` fold to the sign, before the negatives rule (see normalize.ts).
+    //      `+/-` is claimed wherever it stands; the glued `+-` only before a number (table borders).
+    s = rewrite(
+        &s,
+        js_re!(r"(?<!\+)\+[ \t]?\/[ \t]?[-−–](?![-−–])", "gu"),
+        &js("±"),
+    );
+    s = rewrite(
+        &s,
+        js_re!(r"(?<![+\-−–])\+[-−](?![-−+])(?=[ \t]?\.?\d)", "gu"),
+        &js("±"),
+    );
     // 0f) Negatives, and ±.
     s = rewrite(
         &s,
@@ -2214,6 +2226,29 @@ mod tests {
             for w in ["amp", "volt", "Celsius", "Fahrenheit"] {
                 assert!(!out.contains(w), "{dotted} -> {out}");
             }
+        }
+    }
+
+    /// test/english-electrical-units.test.ts: `+/-` and `+-` are the keyboard spellings of `±` and read as
+    /// it; the glued `+-` is number-gated because it is also a table border.
+    #[test]
+    fn ascii_plus_minus_reads() {
+        for (ascii, read) in [
+            ("+/-3 V", "plus or minus 3 volts"),
+            ("+/- 3 V", "plus or minus 3 volts"),
+            ("+ / - 3 V", "plus or minus 3 volts"),
+            ("+-3V", "plus or minus 3 volts"),
+            ("5 +/- 0.2 mm", "5 plus or minus 0.2 millimeters"),
+            ("5+/-0.2", "5 plus or minus 0.2"),
+            ("5 +- 0.2", "5 plus or minus 0.2"),
+            ("(+/-5%)", "(plus or minus 5 percent)"),
+            ("accurate to +/- one degree", "accurate to plus or minus one degree"),
+            ("the +/- buttons", "the plus or minus buttons"),
+        ] {
+            assert_eq!(normalize_english(&js(ascii)).to_string_lossy(), read, "{ascii}");
+        }
+        for kept in ["+--+--+", "x +-- y", "a +- b"] {
+            assert_eq!(normalize_english(&js(kept)).to_string_lossy(), kept);
         }
     }
 
